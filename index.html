@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Oath of Ash</title>
+  <style>
+    :root{--gold:#c9a063;--ink:#09090a;--panel:rgba(8,8,9,.82)}
+    *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#060607;color:#ddd;font-family:Georgia,"Times New Roman",serif}
+    canvas{display:block;width:100%;height:100%;cursor:crosshair}
+    #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 3px #000}
+    .bars{position:absolute;left:36px;top:32px;width:min(360px,38vw)}
+    .barname{font-size:12px;letter-spacing:5px;text-transform:uppercase;color:#a7a29b;margin:0 0 7px 2px}
+    .bar{height:16px;border:2px solid #4c4a45;background:#161616;position:relative;margin:4px 0;box-shadow:0 2px 8px #000}
+    .bar>i{display:block;height:100%;width:100%;transition:width .25s}.hp i{background:linear-gradient(90deg,#7e1716,#b33327)}
+    .st i{background:linear-gradient(90deg,#4b5d25,#91a34d)}
+    #bossbar{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);width:min(680px,70vw);text-align:center}
+    #bossbar .barname{color:#b6a9a0;font-size:14px}.boss i{height:100%;background:linear-gradient(90deg,#401416,#a3342f);width:100%;transition:width .25s}
+    #bossbar .bar{height:13px;border-color:#65605a}
+    #toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .8s;color:#d4c8b6;letter-spacing:10px;font-size:clamp(20px,3vw,38px);text-transform:uppercase}
+    #toast.show{opacity:1} #toast small{display:block;color:#81796f;font-size:11px;letter-spacing:5px;margin-top:10px}
+    #lock{position:absolute;right:32px;top:32px;color:#8d877b;font-size:12px;letter-spacing:2px}
+    #start,#end{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(circle,rgba(20,20,21,.45),rgba(3,3,4,.92));pointer-events:auto;text-align:center}
+    #end{display:none}.title{font-size:clamp(44px,8vw,92px);letter-spacing:14px;color:#d7d0c2;margin:0 0 4px;text-shadow:0 6px 24px #000}.subtitle{color:#8d877b;letter-spacing:8px;text-transform:uppercase;font-size:12px;margin:0 0 55px}
+    .button{font:16px Georgia;border:1px solid #756b5d;color:#d8cbb7;background:rgba(10,10,10,.75);padding:14px 38px;letter-spacing:4px;text-transform:uppercase;cursor:pointer}.button:hover{background:#1b1916;border-color:#b59a70}
+    .controls{position:absolute;bottom:32px;color:#777167;font-size:11px;letter-spacing:2px;line-height:2}
+    #touch{display:none;position:absolute;inset:0;pointer-events:none} .stick,.action{position:absolute;pointer-events:auto;border-radius:50%;border:1px solid rgba(220,210,190,.18);background:rgba(20,20,22,.22)}
+    .stick{width:120px;height:120px;left:24px;bottom:38px}.knob{position:absolute;width:48px;height:48px;left:36px;top:36px;border-radius:50%;background:rgba(210,200,180,.12);border:1px solid rgba(220,210,190,.25)}
+    .action{width:72px;height:72px;bottom:55px;right:28px;color:#aaa;text-align:center;line-height:72px;font-size:11px;letter-spacing:1px}.action:nth-of-type(3){right:108px;bottom:128px}.action:nth-of-type(4){right:112px;bottom:20px}
+    @media(pointer:coarse),(max-width:700px){#touch{display:block}.controls{display:none}.bars{left:18px;top:18px;width:45vw}.barname{font-size:9px}#bossbar{bottom:16px;width:74vw}#lock{display:none}}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="bars"><div class="barname">Ashen</div><div class="bar hp"><i id="php"></i></div><div class="bar st"><i id="pst"></i></div></div>
+  <div id="lock">LOCKED</div>
+  <div id="bossbar"><div class="barname">Thorn, the Hollow King</div><div class="bar boss"><i id="bhp"></i></div></div>
+  <div id="toast">He rises<small>Thorn, the Hollow King</small></div>
+  <div id="start"><h1 class="title">OATH OF ASH</h1><p class="subtitle">The fallen court awaits</p><button class="button" id="play">Enter the arena</button><div class="controls">WASD / L STICK move &nbsp;·&nbsp; MOUSE / R STICK camera &nbsp;·&nbsp; J / RT attack &nbsp;·&nbsp; K / LT roll &nbsp;·&nbsp; TAB lock</div></div>
+  <div id="end"><h1 class="title" id="endtitle">ASH CLAIMED</h1><p class="subtitle" id="endsub">The hollow throne remains empty</p><button class="button" id="again">Rise again</button></div>
+</div>
+<div id="touch"><div class="stick" id="stick"><div class="knob" id="knob"></div></div><div class="action" id="roll">ROLL</div><div class="action" id="atk">STRIKE</div><div class="action" id="lockb">LOCK</div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),x=c.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;c.style.width=W+'px';c.style.height=H+'px';x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={},mouse={x:0,y:0,down:false};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Tab'){e.preventDefault();lock=!lock}});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let gp=null,gamepadName='';addEventListener('gamepadconnected',e=>{gp=e.gamepad;gamepadName=e.gamepad.id;document.getElementById('lock').textContent='GAMEPAD: '+gp.buttons.length+' BTNS'});addEventListener('gamepaddisconnected',()=>gp=null);
+addEventListener('mousemove',e=>{mouse.x=e.clientX/W*2-1;mouse.y=e.clientY/H*2-1});c.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
+let touchMove={x:0,y:0},touchId=null;const stick=document.getElementById('stick'),knob=document.getElementById('knob');
+stick.addEventListener('touchstart',e=>{touchId=e.changedTouches[0].identifier;e.preventDefault()},{passive:false});stick.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===touchId){const r=stick.getBoundingRect();let dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2),l=Math.hypot(dx,dy)||1,m=Math.min(36,l);dx=dx/l*m;dy=dy/l*m;knob.style.transform=`translate(${dx}px,${dy}px)`;touchMove={x:dx/36,y:dy/36}}e.preventDefault()},{passive:false});stick.addEventListener('touchend',()=>{touchId=null;touchMove={x:0,y:0};knob.style.transform=''});
+const player={x:0,z:1,r:.48,hp:100,max:100,st:100,atk:0,roll:0,inv:0,face:0,hit:false,combo:0};const boss={x:0,z:-4,r:1.15,hp:500,max:500,phase:0,attack:0,cd:1.8,hit:false,flash:0,side:1,stun:0};let lock=true,playing=false,last=0,t=0,shake=0,particles=[],slashes=[];
+function dist(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
+function attack(){if(!playing||player.atk>0||player.roll>0||player.st<18)return;player.st-=18;player.atk=.38;player.combo=(player.combo+.25)%1;slashes.push({x:player.x,z:player.z,a:player.face,life:.25});const d=dist(player,boss);if(d<2.25){const ang=Math.abs(((Math.atan2(boss.z-player.z,boss.x-player.x)-player.face+Math.PI*3)%(Math.PI*2))-Math.PI);if(ang<1.05&&boss.stun<=0){boss.hp-=34+(boss.phase*3);boss.hit=true;boss.flash=.12;shake=5;if(boss.hp<=0)finish(true)}}}
+function roll(){if(!playing||player.roll>0||player.st<32)return;player.st-=32;player.roll=.55;player.inv=.48}
+let lastAtk=false,lastRoll=false,lastLock=false;
+document.getElementById('play').onclick=()=>start();document.getElementById('again').onclick=()=>start();document.getElementById('atk').ontouchstart=e=>{e.preventDefault();attack()};document.getElementById('roll').ontouchstart=e=>{e.preventDefault();roll()};document.getElementById('lockb').ontouchstart=e=>{e.preventDefault();lock=!lock};
+function start(){player.x=0;player.z=1;player.hp=100;player.st=100;boss.x=0;boss.z=-4;boss.hp=500;boss.attack=0;boss.cd=1.8;playing=true;document.getElementById('start').style.display='none';document.getElementById('end').style.display='none';document.getElementById('toast').classList.add('show');setTimeout(()=>document.getElementById('toast').classList.remove('show'),1800)}
+function finish(win){playing=false;const e=document.getElementById('end');e.style.display='flex';document.getElementById('endtitle').textContent=win?'VICTORY':'ASH CLAIMED';document.getElementById('endsub').textContent=win?'Thorn falls. The oath is renewed.':'The hollow throne remains empty'}
+function damage(n){if(player.inv>0)return;player.inv=.75;player.hp-=n;shake=10;particles.push({x:player.x,z:player.z,life:.8,color:'#cc6858'});if(player.hp<=0){player.hp=0;finish(false)}}
+function update(dt){t+=dt;if(!playing)return;const pads=navigator.getGamepads?navigator.getGamepads():[];if(pads[0]){gp=pads[0];const dead=v=>Math.abs(v)>.16?v:0;let ax=dead(gp.axes[0]),ay=dead(gp.axes[1]);if(ax||ay){touchMove.x=ax;touchMove.y=ay}else{}const atk=gp.buttons[7]?.pressed||gp.buttons[2]?.pressed,rr=gp.buttons[6]?.pressed||gp.buttons[0]?.pressed,ll=gp.buttons[4]?.pressed;if(atk&&!lastAtk)attack();if(rr&&!lastRoll)roll();if(ll&&!lastLock)lock=!lock;lastAtk=atk;lastRoll=rr;lastLock=ll}
+let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+touchMove.x,my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+touchMove.y;const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}let sp=player.roll>0?4:2.35;if(keys.shift)sp=1.7;if(player.atk>0||player.roll>0){}if(mx||my){player.x+=mx*sp*dt;player.z+=my*sp*dt;if(player.roll<=0)player.face=Math.atan2(my,mx)}
+player.x=Math.max(-6.7,Math.min(6.7,player.x));player.z=Math.max(-5.2,Math.min(5.2,player.z));player.atk=Math.max(0,player.atk-dt);player.roll=Math.max(0,player.roll-dt);player.inv=Math.max(0,player.inv-dt);player.st=Math.min(100,player.st+20*dt);
+if(lock){const dx=boss.x-player.x,dz=boss.z-player.z;player.face=Math.atan2(dz,dx)}
+let bd=dist(player,boss);boss.phase=boss.hp<250?1:0;boss.cd-=dt;boss.hit=Math.max(0,boss.hit-dt);boss.flash=Math.max(0,boss.flash-dt);boss.stun=Math.max(0,boss.stun-dt);
+if(boss.attack>0){boss.attack-=dt;if(boss.attack<.18&&boss.attack>.05){const arm=Math.hypot(player.x-boss.x,player.z-boss.z);if(arm<2.15)damage(boss.phase?24:18)}if(boss.attack<=0)boss.cd=.9+Math.random()*.7}else if(boss.stun<=0&&boss.cd<=0){if(bd>2.25){const a=Math.atan2(player.z-boss.z,player.x-boss.x);boss.x+=Math.cos(a)*(boss.phase?1.65:1.35)*dt;boss.z+=Math.sin(a)*(boss.phase?1.65:1.35)*dt}else{boss.attack=.75;boss.side=boss.side*-1}}
+// keep boss in arena and avoid overlap
+boss.x=Math.max(-6.5,Math.min(6.5,boss.x));boss.z=Math.max(-5,Math.min(5,boss.z));const ov=bd-player.r-boss.r;if(ov<0){const a=Math.atan2(player.z-boss.z,player.x-boss.x);boss.x-=Math.cos(a)*-ov*.5;boss.z-=Math.sin(a)*-ov*.5}
+particles.forEach(p=>p.life-=dt);particles=particles.filter(p=>p.life>0);slashes.forEach(s=>s.life-=dt);slashes=slashes.filter(s=>s.life>0);
+mouse.down&&attack();document.getElementById('php').style.width=player.hp+'%';document.getElementById('pst').style.width=player.st+'%';document.getElementById('bhp').style.width=(boss.hp/boss.max*100)+'%';}
+function project(wx,wz){const cy=H*.58,scale=Math.min(W/15,H/10);return{x:W/2+wx*scale,y:cy+wz*scale}}
+function shadow(px,pz,r,a=.4){const p=project(px,pz);x.fillStyle=`rgba(0,0,0,${a})`;x.beginPath();x.ellipse(p.x,p.y+r*5,r*18,r*5,0,0,Math.PI*2);x.fill()}
+function draw(){x.fillStyle='#09090a';x.fillRect(0,0,W,H);const grd=x.createRadialGradient(W/2,H*.58,40,W/2,H*.58,H*.65);grd.addColorStop(0,'#242321');grd.addColorStop(.55,'#151516');grd.addColorStop(1,'#080809');x.fillStyle=grd;x.fillRect(0,0,W,H);
+// arena stone
+const c0=project(0,0);x.save();x.translate(c0.x,c0.y);x.strokeStyle='rgba(105,102,94,.16)';x.lineWidth=1;for(let i=-7;i<=7;i++){let p1=project(i,-5),p2=project(i,5);x.beginPath();x.moveTo(p1.x-c0.x,p1.y-c0.y);x.lineTo(p2.x-c0.x,p2.y-c0.y);x.stroke()}for(let i=-5;i<=5;i++){let p1=project(-7,i),p2=project(7,i);x.beginPath();x.moveTo(p1.x-c0.x,p1.y-c0.y);x.lineTo(p2.x-c0.x,p2.y-c0.y);x.stroke()}x.restore();
+// distant arch and fog
+for(let i=-3;i<=3;i++){const p=project(i*2,-7);x.fillStyle='#101012';x.fillRect(p.x-18,p.y-150,36,150);x.fillStyle='#171718';x.fillRect(p.x-28,p.y-155,56,8)}const fg=x.createLinearGradient(0,H*.35,0,H*.7);fg.addColorStop(0,'transparent');fg.addColorStop(.7,'rgba(170,170,160,.025)');x.fillStyle=fg;x.fillRect(0,H*.35,W,H*.35);
+// entities sorted
+const ents=[{o:player,y:player.z},{o:boss,y:boss.z}].sort((a,b)=>a.y-b.y);for(const e of ents)if(e.o===player)drawPlayer();else drawBoss();
+// slashes
+slashes.forEach(s=>{const p=project(s.x,s.z);x.save();x.translate(p.x,p.y-18);x.rotate(s.a);x.strokeStyle=`rgba(225,215,190,${s.life*3})`;x.lineWidth=3;x.beginPath();x.arc(0,0,38,-.9,.9);x.stroke();x.restore()});particles.forEach(p=>{const q=project(p.x,p.z);x.fillStyle=p.color;x.globalAlpha=p.life;for(let i=0;i<6;i++){x.fillRect(q.x+(i%3-1)*10,q.y+(i-3)*8,3,3)}x.globalAlpha=1});
+// vignette
+const v=x.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.72);v.addColorStop(.55,'transparent');v.addColorStop(1,'rgba(0,0,0,.72)');x.fillStyle=v;x.fillRect(0,0,W,H);
+}
+function drawPlayer(){const p=project(player.x,player.z),a=player.face;if(player.inv>0&&Math.floor(t*20)%2)return;shadow(player.x,player.z,.48);x.save();x.translate(p.x,p.y);x.rotate(a);x.fillStyle='#191a1b';x.beginPath();x.moveTo(-20,6);x.lineTo(-14,-38);x.lineTo(14,-38);x.lineTo(20,6);x.closePath();x.fill();x.fillStyle='#77756d';x.beginPath();x.arc(0,-43,12,0,Math.PI*2);x.fill();x.fillStyle='#2a2a29';x.fillRect(-17,-34,34,5);x.fillStyle='#a9a49a';x.beginPath();x.moveTo(-11,-50);x.lineTo(11,-50);x.lineTo(15,-60);x.lineTo(-15,-60);x.closePath();x.fill();x.fillStyle='#4a4740';x.fillRect(-3,-59,6,13);x.strokeStyle='#8f8878';x.lineWidth=3;const sw=player.atk>0?-25:2;x.beginPath();x.moveTo(8,-28);x.lineTo(22,-10-sw);x.stroke();x.lineWidth=2;x.strokeStyle='#bbb5a7';x.beginPath();x.moveTo(22,-10-sw);x.lineTo(38,-38-sw);x.stroke();x.restore()}
+function drawBoss(){const p=project(boss.x,boss.z);shadow(boss.x,boss.z,1.15,.5);x.save();x.translate(p.x,p.y);const hurt=boss.flash>0?'#d3c1b0':'#292b29';x.fillStyle=hurt;x.beginPath();x.moveTo(-48,8);x.lineTo(-38,-74);x.lineTo(-22,-105);x.lineTo(22,-105);x.lineTo(38,-74);x.lineTo(48,8);x.closePath();x.fill();x.fillStyle='#111';x.fillRect(-31,-82,62,10);x.fillStyle=hurt;x.beginPath();x.arc(0,-112,28,0,Math.PI*2);x.fill();x.fillStyle='#7b7870';x.beginPath();x.moveTo(-28,-127);x.lineTo(-38,-155);x.lineTo(-12,-137);x.lineTo(0,-157);x.lineTo(12,-137);x.lineTo(38,-155);x.lineTo(28,-127);x.closePath();x.fill();x.fillStyle='#b9b3a7';x.fillRect(-13,-116,7,4);x.fillRect(6,-116,7,4);x.strokeStyle='#77745f';x.lineWidth=9;x.beginPath();x.moveTo(-38,-75);x.quadraticCurveTo(-75,-45,-68,15);x.stroke();x.beginPath();x.moveTo(38,-75);x.quadraticCurveTo(75,-45,68,15);x.stroke();x.strokeStyle='#aaa493';x.lineWidth=5;const swing=boss.attack>0?(1-boss.attack/.75)*boss.side:0;x.save();x.translate(48,-72);x.rotate(swing*1.2);x.beginPath();x.moveTo(0,0);x.lineTo(25,55);x.lineTo(17,62);x.lineTo(-3,4);x.stroke();x.restore();x.restore();
+}
+function loop(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
